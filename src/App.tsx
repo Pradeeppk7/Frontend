@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, NavLink, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './auth';
 import Login from './components/Login';
 import Dashboard from './components/Dashboard';
@@ -15,25 +15,25 @@ const AppHeader = () => {
         <Link to="/" className="text-xl font-semibold text-slate-900">
           LiftLog
         </Link>
-        <nav className="flex items-center gap-4 text-slate-600">
+        <nav aria-label="Main navigation" className="flex items-center gap-1 text-sm text-slate-600">
           {user ? (
             <>
-              <Link to="/dashboard" className="transition hover:text-slate-900">
+              <NavLink to="/dashboard" className={({ isActive }) => `rounded-xl px-3 py-2 transition hover:bg-slate-100 hover:text-slate-900 ${isActive ? 'bg-slate-100 font-semibold text-slate-900' : ''}`}>
                 Dashboard
-              </Link>
-              <Link to="/coach" className="transition hover:text-slate-900">
+              </NavLink>
+              <NavLink to="/coach" className={({ isActive }) => `rounded-xl px-3 py-2 transition hover:bg-slate-100 hover:text-slate-900 ${isActive ? 'bg-slate-100 font-semibold text-slate-900' : ''}`}>
                 AI Coach
-              </Link>
+              </NavLink>
               <button
                 type="button"
                 onClick={logout}
-                className="transition hover:text-slate-900"
+                className="rounded-xl px-3 py-2 transition hover:bg-slate-100 hover:text-slate-900"
               >
                 Logout
               </button>
             </>
           ) : isReady ? (
-            <Link to="/login" className="transition hover:text-slate-900">
+            <Link to="/login" className="rounded-xl px-3 py-2 transition hover:bg-slate-100 hover:text-slate-900">
               Login
             </Link>
           ) : null}

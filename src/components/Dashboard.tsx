@@ -280,7 +280,7 @@ const Dashboard = () => {
       </div>
 
       {message && (
-        <div className="rounded-3xl border border-slate-200 bg-slate-50 px-6 py-4 text-slate-700 shadow-sm">
+        <div role="status" aria-live="polite" className="rounded-2xl border border-indigo-100 bg-indigo-50 px-5 py-3 text-sm text-indigo-900">
           {message}
         </div>
       )}
@@ -312,7 +312,11 @@ const Dashboard = () => {
             {loading ? (
               <p className="mt-6 text-slate-600">Loading plans…</p>
             ) : plans.length === 0 ? (
-              <p className="mt-6 text-slate-600">No plans yet. Create your first workout plan below.</p>
+              <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5">
+                <p className="font-medium text-slate-900">Your workout list is ready for a plan</p>
+                <p className="mt-1 text-sm text-slate-600">Create one below, or ask your AI Coach to suggest a workout and add it here.</p>
+                <Link to="/coach" className="mt-3 inline-flex text-sm font-semibold text-indigo-700 hover:text-indigo-900">Get a plan from AI Coach →</Link>
+              </div>
             ) : (
               <div className="mt-6 grid gap-4">
                 {plans.map((plan) => (
@@ -486,7 +490,7 @@ const Dashboard = () => {
                   onChange={(e) => setSelectedPlanId(e.target.value)}
                 >
                   {plans.map((plan) => (
-                    <option key={plan.id} value={plan.id}>
+                  <option key={plan.id} value={plan.id}>
                       {plan.name}
                     </option>
                   ))}
@@ -556,7 +560,9 @@ const Dashboard = () => {
 
               <button
                 type="submit"
-                className="w-full rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+                disabled={!selectedPlan}
+                title={!selectedPlan ? 'Create a workout plan first' : undefined}
+                className="w-full rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Create session
               </button>
