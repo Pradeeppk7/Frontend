@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { apiClient } from '../api';
 import type { CoachChatMessage } from '../api';
 import { useAuth } from '../auth';
@@ -59,9 +60,9 @@ const CoachChat = () => {
   const [error, setError] = useState('');
   const endRef = useRef<HTMLDivElement | null>(null);
   const promptIdeas = [
-    'Create a beginner chest workout',
-    'Suggest a workout that avoids my injury',
-    'How can I improve my recovery?',
+    'Build me a beginner workout',
+    'Help me work around an injury',
+    'How can I improve recovery?',
   ];
 
   useEffect(() => {
@@ -127,127 +128,114 @@ const CoachChat = () => {
   };
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-lg">
-      <div>
-        <p className="text-sm text-slate-500">AI coach assistant</p>
-        <h1 className="mt-2 text-3xl font-semibold text-slate-900">Talk to your coach</h1>
-        <p className="mt-2 text-slate-600">
-          Ask fitness, recovery, workout, or nutrition questions and get practical guidance.
-        </p>
-      </div>
-
-      {user?.coachProfile && (Object.values(user.coachProfile).some(v => v) || user.coachProfile.experienceLevel) && (
-        <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-slate-600 mb-3">Your Profile</p>
-          <div className="grid grid-cols-2 gap-3 text-sm">
-            {user.coachProfile.goal && (
-              <div>
-                <span className="font-medium text-slate-700">Goal:</span>
-                <span className="text-slate-600"> {user.coachProfile.goal}</span>
-              </div>
-            )}
-            {user.coachProfile.experienceLevel && (
-              <div>
-                <span className="font-medium text-slate-700">Experience:</span>
-                <span className="text-slate-600 capitalize"> {user.coachProfile.experienceLevel}</span>
-              </div>
-            )}
-            {user.coachProfile.dietaryPreferences && (
-              <div>
-                <span className="font-medium text-slate-700">Diet:</span>
-                <span className="text-slate-600"> {user.coachProfile.dietaryPreferences}</span>
-              </div>
-            )}
-            {user.coachProfile.injuriesOrLimitations && (
-              <div>
-                <span className="font-medium text-slate-700">Limitations:</span>
-                <span className="text-slate-600"> {user.coachProfile.injuriesOrLimitations}</span>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      <div className="rounded-3xl border border-slate-200 bg-slate-50 p-4 shadow-sm" aria-label="Coach conversation">
-        <div className="space-y-4">
-          {chat.length === 0 ? (
-            <div className="rounded-2xl bg-white p-5">
-              <p className="font-medium text-slate-900">What would you like help with?</p>
-              <p className="mt-1 text-sm text-slate-600">Choose an example or type your own question below.</p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                {promptIdeas.map((idea) => (
-                  <button key={idea} type="button" onClick={() => setMessage(idea)} className="rounded-full border border-slate-200 bg-slate-50 px-3 py-2 text-left text-sm text-slate-700 transition hover:border-slate-400 hover:bg-white">
-                    {idea}
-                  </button>
-                ))}
-              </div>
+    <main className="mx-auto max-w-5xl overflow-hidden rounded-[2rem] border border-slate-200 bg-white shadow-xl shadow-slate-200/70">
+      <header className="bg-slate-950 px-5 py-6 text-white sm:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-500 text-xl font-bold shadow-lg shadow-indigo-950/30">L</div>
+            <div>
+              <div className="flex items-center gap-2 text-sm font-medium text-indigo-200"><span className="h-2 w-2 rounded-full bg-emerald-400" /> AI fitness coach</div>
+              <h1 className="mt-1 text-2xl font-semibold sm:text-3xl">A plan that fits you</h1>
             </div>
-          ) : (
-            chat.map((msg, idx) => (
-              <div key={idx} className="space-y-3 rounded-3xl border border-slate-200 bg-white p-4">
-                <div>
-                  <div className="text-xs uppercase tracking-wide text-slate-500">You</div>
-                  <div className="mt-2 text-slate-900">{msg.user}</div>
-                </div>
-                <div>
-                  <div className="text-xs uppercase tracking-wide text-slate-500">Coach</div>
-                  <div className="mt-2 whitespace-pre-line text-slate-900">{msg.ai}</div>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
-                  <button
-                    type="button"
-                    onClick={() => addPlanToWorkoutList(msg.ai, idx)}
-                    disabled={saveStatuses[idx] === 'saving' || saveStatuses[idx] === 'saved'}
-                    className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {saveStatuses[idx] === 'saving'
-                      ? 'Adding plan...'
-                      : saveStatuses[idx] === 'saved'
-                        ? 'Added to workout list'
-                        : 'Add to workout list'}
-                  </button>
-                  {saveStatuses[idx] === 'saved' && (
-                    <a href="/dashboard" className="text-sm font-medium text-slate-600 underline hover:text-slate-900">
-                      View workout list
-                    </a>
-                  )}
-                  {saveStatuses[idx] === 'error' && (
-                    <span className="text-sm text-rose-600">Could not save this plan. Try again.</span>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
-          <div ref={endRef} />
+          </div>
+          <Link to="/dashboard" className="rounded-xl border border-white/20 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">My dashboard</Link>
+        </div>
+        <p className="mt-4 max-w-2xl text-sm leading-6 text-slate-300">Ask about training, recovery, or nutrition. Your coach can use your profile and workout history to tailor suggestions.</p>
+      </header>
+
+      <div className="border-b border-slate-100 bg-white px-5 py-4 sm:px-8">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="mr-1 font-medium text-slate-500">Your context</span>
+          {user?.coachProfile?.goal && <span className="rounded-full bg-indigo-50 px-3 py-1.5 text-indigo-800">Goal: {user.coachProfile.goal}</span>}
+          {user?.coachProfile?.experienceLevel && <span className="rounded-full bg-slate-100 px-3 py-1.5 capitalize text-slate-700">{user.coachProfile.experienceLevel} level</span>}
+          {user?.coachProfile?.injuriesOrLimitations && <span className="rounded-full bg-amber-50 px-3 py-1.5 text-amber-800">Limitations: {user.coachProfile.injuriesOrLimitations}</span>}
+          {!user?.coachProfile?.goal && !user?.coachProfile?.experienceLevel && !user?.coachProfile?.injuriesOrLimitations && <span className="text-slate-500">Add goals or limitations to your profile for more tailored guidance.</span>}
         </div>
       </div>
 
-      {error && (
-        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-          {error}
-        </div>
-      )}
+      <section aria-label="Coach conversation" aria-live="polite" className="max-h-[58vh] min-h-[340px] space-y-6 overflow-y-auto bg-slate-50/70 px-4 py-6 sm:px-8">
+        {chat.length === 0 ? (
+          <div className="mx-auto flex min-h-[290px] max-w-2xl flex-col items-center justify-center text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-100 text-xl font-bold text-indigo-700">AI</div>
+            <h2 className="mt-4 text-xl font-semibold text-slate-900">What would you like to work on?</h2>
+            <p className="mt-2 max-w-lg text-sm leading-6 text-slate-600">Start with a goal or choose a suggestion. You can include your equipment, schedule, or anything you need to avoid.</p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              {promptIdeas.map((idea) => (
+                <button key={idea} type="button" onClick={() => setMessage(idea)} className="rounded-full border border-slate-200 bg-white px-4 py-2.5 text-left text-sm font-medium text-slate-700 shadow-sm transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-900">
+                  {idea}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          chat.map((msg, idx) => {
+            const hasWorkoutPlan = parseWorkoutPlan(msg.ai).exercises.length > 0;
+            return (
+              <article key={idx} className="space-y-5">
+                <div className="ml-auto flex max-w-[90%] items-start justify-end gap-3 sm:max-w-[78%]">
+                  <div className="rounded-2xl rounded-tr-sm bg-indigo-600 px-4 py-3 text-sm leading-6 text-white shadow-sm">{msg.user}</div>
+                  <div aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-800">{user?.name.slice(0, 1).toUpperCase() || 'Y'}</div>
+                </div>
+                <div className="flex max-w-[96%] items-start gap-3 sm:max-w-[88%]">
+                  <div aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">AI</div>
+                  <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-slate-200 bg-white px-4 py-4 shadow-sm sm:px-5">
+                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Coach</p>
+                    <div className="whitespace-pre-line text-sm leading-6 text-slate-800">{msg.ai}</div>
+                    {hasWorkoutPlan && (
+                      <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
+                        <button
+                          type="button"
+                          onClick={() => addPlanToWorkoutList(msg.ai, idx)}
+                          disabled={saveStatuses[idx] === 'saving' || saveStatuses[idx] === 'saved'}
+                          className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {saveStatuses[idx] === 'saving' ? 'Saving plan…' : saveStatuses[idx] === 'saved' ? 'Saved to workout plans' : 'Save this workout plan'}
+                        </button>
+                        {saveStatuses[idx] === 'saved' && <Link to="/dashboard" className="text-sm font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900">View workout plans</Link>}
+                        {saveStatuses[idx] === 'error' && <span role="alert" className="text-sm text-rose-700">Could not save the plan. Check that it includes exercise names and try again.</span>}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })
+        )}
+        {loading && (
+          <div role="status" className="flex items-center gap-3 text-sm text-slate-600">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">AI</span>
+            <span className="rounded-2xl border border-slate-200 bg-white px-4 py-3">Coach is thinking…</span>
+          </div>
+        )}
+        <div ref={endRef} />
+      </section>
 
-      <form className="grid gap-3 sm:flex sm:items-center" onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
-        <input
-          type="text"
-          value={message}
-          onChange={(e) => setMessage(e.target.value)}
-          placeholder="Ask the coach..."
-          className="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-slate-900 outline-none focus:border-slate-500"
-          disabled={loading}
-          aria-label="Message your coach"
-          autoComplete="off"
-        />
-        <button
-          type="submit"
-          disabled={loading}
-          className="inline-flex items-center justify-center rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
-        >
-          {loading ? 'Sending...' : 'Send'}
-        </button>
-      </form>
-    </div>
+      <div className="border-t border-slate-200 bg-white p-4 sm:px-8 sm:py-5">
+        {error && <div role="alert" className="mb-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</div>}
+        <form className="rounded-2xl border border-slate-300 bg-slate-50 p-2 shadow-sm transition focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-100" onSubmit={(event) => { event.preventDefault(); void sendMessage(); }}>
+          <label className="sr-only" htmlFor="coach-message">Message your coach</label>
+          <textarea
+            id="coach-message"
+            rows={2}
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }}
+            placeholder="Ask a question or describe your goal…"
+            className="max-h-32 min-h-12 w-full resize-y bg-transparent px-3 py-2 text-sm leading-6 text-slate-900 outline-none placeholder:text-slate-400"
+            disabled={loading}
+            autoComplete="off"
+          />
+          <div className="flex items-center justify-between gap-3 px-2 pb-1">
+            <span className="text-xs text-slate-500">Enter to send · Shift + Enter for a new line</span>
+            <button type="submit" disabled={loading || !message.trim()} className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
+              {loading ? 'Sending…' : 'Send'}
+              {!loading && <span aria-hidden="true">↑</span>}
+            </button>
+          </div>
+        </form>
+        <p className="mt-2 text-center text-xs text-slate-500">For injuries or medical concerns, check with a qualified health professional.</p>
+      </div>
+    </main>
   );
 };
 

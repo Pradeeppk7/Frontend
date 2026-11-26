@@ -13,6 +13,8 @@ const Login = () => {
   const [registerPassword, setRegisterPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [registerAge, setRegisterAge] = useState('');
+  const [registerWeight, setRegisterWeight] = useState('');
+  const [registerHeight, setRegisterHeight] = useState('');
   const [coachGoal, setCoachGoal] = useState('');
   const [coachDiet, setCoachDiet] = useState('');
   const [coachInjuries, setCoachInjuries] = useState('');
@@ -60,6 +62,8 @@ const Login = () => {
         email: registerEmail,
         password: registerPassword,
         ...(registerAge ? { age: parseInt(registerAge, 10) } : {}),
+        ...(registerWeight ? { bodyWeightKg: parseFloat(registerWeight) } : {}),
+        ...(registerHeight ? { heightCm: parseFloat(registerHeight) } : {}),
         coachProfile: {
           ...(coachGoal ? { goal: coachGoal } : {}),
           ...(coachDiet ? { dietaryPreferences: coachDiet } : {}),
@@ -194,18 +198,47 @@ const Login = () => {
             </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700">Age (optional)</label>
-            <input
-              type="number"
-              className="mt-2 w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-slate-900 outline-none focus:border-slate-500"
-              value={registerAge}
-              onChange={(e) => setRegisterAge(e.target.value)}
-              placeholder="25"
-              min="13"
-              max="120"
-            />
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label className="block text-sm font-medium text-slate-700">Age (optional)</label>
+              <input
+                type="number"
+                className="mt-2 w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-slate-900 outline-none focus:border-slate-500"
+                value={registerAge}
+                onChange={(e) => setRegisterAge(e.target.value)}
+                placeholder="25"
+                min="13"
+                max="120"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700">Body weight (kg)</label>
+              <input
+                type="number"
+                className="mt-2 w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-slate-900 outline-none focus:border-slate-500"
+                value={registerWeight}
+                onChange={(e) => setRegisterWeight(e.target.value)}
+                placeholder="70"
+                min="20"
+                max="400"
+                step="0.1"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700">Height (cm)</label>
+              <input
+                type="number"
+                className="mt-2 w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-slate-900 outline-none focus:border-slate-500"
+                value={registerHeight}
+                onChange={(e) => setRegisterHeight(e.target.value)}
+                placeholder="175"
+                min="50"
+                max="300"
+                step="0.1"
+              />
+            </div>
           </div>
+          <p className="text-xs text-slate-500">Body weight personalises your calorie estimates. Both fields are optional.</p>
 
           <hr className="my-4 border-slate-200" />
 

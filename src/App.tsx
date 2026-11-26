@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './auth';
 import Login from './components/Login';
 import Dashboard from './components/Dashboard';
 import CoachChat from './components/CoachChat';
+import Profile from './components/Profile';
 import './App.css';
 
 const AppHeader = () => {
@@ -23,6 +24,9 @@ const AppHeader = () => {
               </NavLink>
               <NavLink to="/coach" className={({ isActive }) => `rounded-xl px-3 py-2 transition hover:bg-slate-100 hover:text-slate-900 ${isActive ? 'bg-slate-100 font-semibold text-slate-900' : ''}`}>
                 AI Coach
+              </NavLink>
+              <NavLink to="/profile" className={({ isActive }) => `rounded-xl px-3 py-2 transition hover:bg-slate-100 hover:text-slate-900 ${isActive ? 'bg-slate-100 font-semibold text-slate-900' : ''}`}>
+                Profile
               </NavLink>
               <button
                 type="button"
@@ -76,6 +80,14 @@ function App() {
                 element={
                   <ProtectedRoute>
                     <CoachChat />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/profile"
+                element={
+                  <ProtectedRoute>
+                    <Profile />
                   </ProtectedRoute>
                 }
               />

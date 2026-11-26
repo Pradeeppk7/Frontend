@@ -67,6 +67,7 @@ export interface WorkoutSession {
   planId: string;
   performedAt: string;
   notes?: string;
+  caloriesBurned?: number;
   exercises: SessionExercise[];
 }
 
@@ -75,6 +76,8 @@ export interface User {
   name: string;
   email: string;
   age?: number;
+  bodyWeightKg?: number;
+  heightCm?: number;
   coachProfile?: {
     goal?: string;
     dietaryPreferences?: string;
@@ -91,6 +94,17 @@ export interface LoginRequest {
 export interface RegisterRequest extends LoginRequest {
   name: string;
   age?: number;
+  bodyWeightKg?: number;
+  heightCm?: number;
+  coachProfile?: User['coachProfile'];
+}
+
+export interface UpdateUserRequest {
+  name?: string;
+  email?: string;
+  age?: number | null;
+  bodyWeightKg?: number | null;
+  heightCm?: number | null;
   coachProfile?: User['coachProfile'];
 }
 
@@ -141,7 +155,7 @@ export const apiClient = {
   getUsers: () => api.get<User[]>('/users'),
   createUser: (data: Partial<User>) => api.post<User>('/users', data),
   getUser: (id: string) => api.get<User>(`/users/${id}`),
-  updateUser: (id: string, data: Partial<User>) => api.put<User>(`/users/${id}`, data),
+  updateUser: (id: string, data: UpdateUserRequest) => api.put<User>(`/users/${id}`, data),
 
   // Workout Plans
   getWorkoutPlans: (params?: { page?: number; pageSize?: number }) =>
@@ -156,7 +170,7 @@ export const apiClient = {
   // User specific
   getUserWorkoutPlans: (userId: string, params?: { page?: number; pageSize?: number }) =>
     api.get<PaginatedWorkoutPlansResponse>(`/users/${userId}/workout-plans`, { params }),
-  getUserWorkoutSessions: (userId: string, params?: { page?: number; pageSize?: number }) =>
+  getUserWorkoutSessions: (userId: string, params?: { page?: number; pageSize?: number; planId?: string }) =>
     api.get<PaginatedWorkoutSessionsResponse>(`/users/${userId}/workout-sessions`, { params }),
 
   // Workout Sessions

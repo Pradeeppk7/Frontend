@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { apiClient, AUTH_STORAGE_KEY } from './api';
-import type { RegisterRequest, User } from './api';
+import type { RegisterRequest, UpdateUserRequest, User } from './api';
 
 type StoredAuthSession = {
   token: string;
@@ -13,6 +13,7 @@ interface AuthContextValue {
   isReady: boolean;
   login: (email: string, password: string) => Promise<void>;
   register: (input: RegisterRequest) => Promise<void>;
+  updateProfile: (input: UpdateUserRequest) => Promise<User>;
   logout: () => void;
 }
 
@@ -80,14 +81,30 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setUser(response.data.user);
   };
 
+  const updateProfile = useCallback(
+    async (input: UpdateUserRequest) => {
+      if (!user) {
+        throw new Error('You must be signed in to update your profile.');
+      }
+      const response = await apiClient.updateUser(user.id, input);
+      const stored = readStoredSession();
+      if (stored?.token) {
+        persistSession({ token: stored.token, user: response.data });
+      }
+      setUser(response.data);
+      return response.data;
+    },
+    [user]
+  );
+
   const logout = () => {
     localStorage.removeItem(AUTH_STORAGE_KEY);
     setUser(null);
   };
 
   const value = useMemo(
-    () => ({ user, isReady, login, register, logout }),
-    [user, isReady]
+    () => ({ user, isReady, login, register, updateProfile, logout }),
+    [user, isReady, updateProfile]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

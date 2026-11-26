@@ -1,9 +1,11 @@
 import type { FormEvent } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { estimateCaloriesBurned } from '../utils/calories';
 import { apiClient } from '../api';
 import type { PlanExercise, SessionExercise, WorkoutPlan, WorkoutSession } from '../api';
 import { useAuth } from '../auth';
+import SessionHistory from './SessionHistory';
 
 const createEmptyPlan = () => ({
   name: '',
@@ -27,19 +29,40 @@ const createSessionFromPlan = (plan: WorkoutPlan): SessionExercise[] =>
     })),
   }));
 
+const dateKey = (value: string) => value.slice(0, 10);
+
+const getTrainingStreak = (sessions: WorkoutSession[]) => {
+  const days = new Set(sessions.map((session) => dateKey(session.performedAt)));
+  const cursor = new Date();
+  cursor.setUTCHours(0, 0, 0, 0);
+  const today = cursor.toISOString().slice(0, 10);
+  if (!days.has(today)) cursor.setUTCDate(cursor.getUTCDate() - 1);
+  let streak = 0;
+  while (days.has(cursor.toISOString().slice(0, 10))) {
+    streak += 1;
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+  return streak;
+};
+
 const Dashboard = () => {
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const [plans, setPlans] = useState<WorkoutPlan[]>([]);
   const [sessions, setSessions] = useState<WorkoutSession[]>([]);
+  const [totalSessions, setTotalSessions] = useState(0);
+  const [selectedProgressExercise, setSelectedProgressExercise] = useState('');
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [planForm, setPlanForm] = useState<Omit<WorkoutPlan, 'id' | 'createdAt' | 'updatedAt'>>(createEmptyPlan());
   const [editingPlanId, setEditingPlanId] = useState<string | null>(null);
+  const [showPlanForm, setShowPlanForm] = useState(false);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
   const [sessionNote, setSessionNote] = useState('');
+  const [sessionCalories, setSessionCalories] = useState('');
   const [performedAt, setPerformedAt] = useState(() => new Date().toISOString().slice(0, 16));
   const [sessionExercises, setSessionExercises] = useState<SessionExercise[]>([]);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
 
   useEffect(() => {
     if (!user) {
@@ -51,10 +74,12 @@ const Dashboard = () => {
       setLoading(true);
       try {
         const plansResponse = await apiClient.getUserWorkoutPlans(user.id, { page: 1, pageSize: 20 });
-        const sessionsResponse = await apiClient.getUserWorkoutSessions(user.id, { page: 1, pageSize: 20 });
+        const sessionsResponse = await apiClient.getUserWorkoutSessions(user.id, { page: 1, pageSize: 100 });
         const availablePlans = plansResponse.data.items || [];
         setPlans(availablePlans);
         setSessions(sessionsResponse.data.items || []);
+        setTotalSessions(sessionsResponse.data.pagination.totalItems);
+        setShowPlanForm(availablePlans.length === 0);
         if (availablePlans.length > 0) {
           setSelectedPlanId(availablePlans[0].id);
         }
@@ -74,6 +99,39 @@ const Dashboard = () => {
     [plans, selectedPlanId]
   );
 
+  const progressExerciseNames = useMemo(
+    () => [...new Set(sessions.flatMap((session) => session.exercises.map((exercise) => exercise.exerciseName)))].sort(),
+    [sessions]
+  );
+  const activeProgressExercise = progressExerciseNames.includes(selectedProgressExercise)
+    ? selectedProgressExercise
+    : progressExerciseNames[0] || '';
+  const progressPoints = useMemo(() => sessions.flatMap((session) => {
+    const exercise = session.exercises.find((item) => item.exerciseName === activeProgressExercise);
+    if (!exercise) return [];
+    return [{
+      date: session.performedAt,
+      weight: Math.max(0, ...exercise.sets.map((set) => set.actualWeight)),
+    }];
+  }).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()), [sessions, activeProgressExercise]);
+  const recentExerciseHistory = useMemo(() => sessions
+    .flatMap((session) => session.exercises.map((exercise) => ({ date: session.performedAt, exerciseName: exercise.exerciseName, sets: exercise.sets })))
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .slice(0, 6), [sessions]);
+  const chartPoints = progressPoints.map((point, index) => {
+    const minWeight = Math.min(...progressPoints.map((item) => item.weight));
+    const maxWeight = Math.max(...progressPoints.map((item) => item.weight));
+    const y = 180 - ((point.weight - minWeight) / (maxWeight - minWeight || 1)) * 135;
+    const x = progressPoints.length === 1 ? 40 : 40 + (index / (progressPoints.length - 1)) * 520;
+    return { ...point, x, y };
+  });
+  const progressChange = progressPoints.length > 1
+    ? progressPoints[progressPoints.length - 1].weight - progressPoints[0].weight
+    : null;
+  const currentStreak = getTrainingStreak(sessions);
+  const totalCaloriesBurned = sessions.reduce((sum, session) => sum + (session.caloriesBurned ?? 0), 0);
+  const estimatedSessionCalories = estimateCaloriesBurned(sessionExercises, user?.bodyWeightKg);
+
   useEffect(() => {
     if (!selectedPlan) {
       setSessionExercises([]);
@@ -86,10 +144,11 @@ const Dashboard = () => {
     if (!user) return;
     try {
       const plansResponse = await apiClient.getUserWorkoutPlans(user.id, { page: 1, pageSize: 20 });
-      const sessionsResponse = await apiClient.getUserWorkoutSessions(user.id, { page: 1, pageSize: 20 });
+      const sessionsResponse = await apiClient.getUserWorkoutSessions(user.id, { page: 1, pageSize: 100 });
       const availablePlans = plansResponse.data.items || [];
       setPlans(availablePlans);
       setSessions(sessionsResponse.data.items || []);
+      setTotalSessions(sessionsResponse.data.pagination.totalItems);
       if (availablePlans.length > 0) {
         setSelectedPlanId(availablePlans[0].id);
       }
@@ -184,6 +243,7 @@ const Dashboard = () => {
       }
       setPlanForm(createEmptyPlan());
       setEditingPlanId(null);
+      setShowPlanForm(false);
       await refreshData();
     } catch (error) {
       setMessage('Unable to save the workout plan.');
@@ -207,6 +267,7 @@ const Dashboard = () => {
 
   const handleEditPlan = (plan: WorkoutPlan) => {
     setEditingPlanId(plan.id);
+    setShowPlanForm(true);
     setPlanForm({
       name: plan.name,
       description: plan.description || '',
@@ -245,10 +306,13 @@ const Dashboard = () => {
         planId: selectedPlan.id,
         performedAt,
         notes: sessionNote,
+        ...(sessionCalories.trim() !== '' ? { caloriesBurned: Number(sessionCalories) } : {}),
         exercises: sessionExercises,
       });
       setMessage('Workout session created successfully.');
       setSessionNote('');
+      setSessionCalories('');
+      setHistoryRefreshKey((key) => key + 1);
       await refreshData();
     } catch (error) {
       setMessage('Unable to create workout session.');
@@ -262,22 +326,23 @@ const Dashboard = () => {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-lg sm:flex-row sm:items-center sm:justify-between">
+      <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-lg sm:p-8">
         <div>
-          <p className="text-sm text-slate-500">Signed in as</p>
-          <h1 className="mt-2 text-3xl font-semibold text-slate-900">{user.name}</h1>
-          <p className="text-sm text-slate-500">{user.email}</p>
+          <p className="text-sm font-medium text-indigo-700">Your training dashboard</p>
+          <h1 className="mt-2 text-3xl font-semibold text-slate-900">Welcome, {user.name.split(' ')[0]}</h1>
+          <p className="mt-2 text-slate-600">Your plans and workout history, all in one place.</p>
         </div>
-        <button
-          onClick={() => {
-            logout();
-            navigate('/login');
-          }}
-          className="inline-flex items-center justify-center rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
-        >
-          Logout
-        </button>
-      </div>
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:max-w-xl sm:grid-cols-3">
+          <div className="rounded-2xl bg-slate-50 p-4"><p className="text-2xl font-semibold text-slate-900">{plans.length}</p><p className="mt-1 text-sm text-slate-600">Saved plans</p></div>
+          <div className="rounded-2xl bg-slate-50 p-4"><p className="text-2xl font-semibold text-slate-900">{totalSessions}</p><p className="mt-1 text-sm text-slate-600">Logged sessions</p></div>
+          <div className="col-span-2 rounded-2xl bg-slate-50 p-4 sm:col-span-1"><p className="text-2xl font-semibold text-slate-900">{plans.reduce((total, plan) => total + plan.exercises.length, 0)}</p><p className="mt-1 text-sm text-slate-600">Planned exercises</p></div>
+        </div>
+        <nav aria-label="Dashboard shortcuts" className="mt-5 flex flex-wrap gap-2">
+          <a href="#workout-plans" className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">View plans</a>
+          <a href="#log-workout" className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Log a workout</a>
+          <Link to="/coach" className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Ask AI Coach</Link>
+        </nav>
+      </section>
 
       {message && (
         <div role="status" aria-live="polite" className="rounded-2xl border border-indigo-100 bg-indigo-50 px-5 py-3 text-sm text-indigo-900">
@@ -300,9 +365,120 @@ const Dashboard = () => {
         </div>
       </div>
 
+      <section aria-labelledby="progress-heading" className="rounded-3xl border border-slate-200 bg-white p-6 shadow-lg sm:p-7">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-sm font-medium text-indigo-700">Your training history</p>
+            <h2 id="progress-heading" className="mt-1 text-2xl font-semibold text-slate-900">Track progress over time</h2>
+            <p className="mt-1 text-sm text-slate-600">See your logged sessions and how your working weights change.</p>
+          </div>
+          {progressExerciseNames.length > 0 && (
+            <label className="block w-full sm:max-w-xs">
+              <span className="text-sm font-medium text-slate-700">Exercise trend</span>
+              <select
+                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-slate-900 outline-none focus:border-indigo-500"
+                value={activeProgressExercise}
+                onChange={(event) => setSelectedProgressExercise(event.target.value)}
+              >
+                {progressExerciseNames.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+
+        <div className="mt-6 grid gap-6 xl:grid-cols-[1.2fr_0.8fr]">
+          <div className="min-w-0 rounded-2xl bg-slate-50 p-4 sm:p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="font-semibold text-slate-900">{activeProgressExercise ? `${activeProgressExercise} top set` : 'Strength trend'}</h3>
+                <p className="mt-1 text-xs text-slate-500">Highest weight logged per session</p>
+              </div>
+              {progressChange !== null && (
+                <p className={`rounded-full px-3 py-1 text-sm font-semibold ${progressChange >= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                  {progressChange > 0 ? '+' : ''}{progressChange} change
+                </p>
+              )}
+            </div>
+
+            {loading ? (
+              <p className="py-16 text-center text-sm text-slate-500" role="status">Loading your progress…</p>
+            ) : chartPoints.length === 0 ? (
+              <div className="py-12 text-center">
+                <p className="font-medium text-slate-800">Your progress chart will appear here</p>
+                <p className="mt-1 text-sm text-slate-500">Log a workout with weights to start building your history.</p>
+                <a href="#log-workout" className="mt-3 inline-flex text-sm font-semibold text-indigo-700 hover:text-indigo-900">Log a workout</a>
+              </div>
+            ) : (
+              <div className="mt-3">
+                <svg viewBox="0 0 600 230" role="img" aria-label={`${activeProgressExercise} top weight trend across ${chartPoints.length} workout sessions`} className="h-auto w-full overflow-visible">
+                  <line x1="40" y1="180" x2="560" y2="180" stroke="#CBD5E1" strokeWidth="2" />
+                  <line x1="40" y1="45" x2="560" y2="45" stroke="#E2E8F0" strokeDasharray="5 6" />
+                  <line x1="40" y1="112" x2="560" y2="112" stroke="#E2E8F0" strokeDasharray="5 6" />
+                  {chartPoints.length > 1 && <polyline points={chartPoints.map((point) => `${point.x},${point.y}`).join(' ')} fill="none" stroke="#315BE8" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />}
+                  {chartPoints.map((point, index) => (
+                    <g key={`${point.date}-${index}`}>
+                      <circle cx={point.x} cy={point.y} r="6" fill="#269A78" />
+                      <text x={point.x} y={point.y - 13} textAnchor="middle" fill="#334155" fontSize="12">{point.weight}</text>
+                    </g>
+                  ))}
+                  {[chartPoints[0], chartPoints[Math.floor((chartPoints.length - 1) / 2)], chartPoints[chartPoints.length - 1]].filter((point, index, list) => point && list.findIndex((item) => item.date === point.date) === index).map((point, index, labels) => (
+                    <text key={`${point.date}-label-${index}`} x={point.x} y="210" textAnchor={index === 0 ? 'start' : index === labels.length - 1 ? 'end' : 'middle'} fill="#64748B" fontSize="12">
+                      {new Date(point.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                    </text>
+                  ))}
+                </svg>
+              </div>
+            )}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+            <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-5">
+              <div><p className="text-sm text-slate-600">Workouts completed</p><p className="mt-1 text-3xl font-semibold text-slate-900">{loading ? '—' : totalSessions}</p></div>
+              <span aria-hidden="true" className="text-3xl">🏋️</span>
+            </div>
+            <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-5">
+              <div><p className="text-sm text-slate-600">Current training streak</p><p className="mt-1 text-3xl font-semibold text-slate-900">{loading ? '—' : currentStreak}<span className="ml-1 text-sm font-medium text-slate-500">days</span></p></div>
+              <span aria-hidden="true" className="text-3xl">🔥</span>
+            </div>
+            <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-5">
+              <div><p className="text-sm text-slate-600">Calories burned</p><p className="mt-1 text-3xl font-semibold text-slate-900">{loading ? '—' : totalCaloriesBurned.toLocaleString()}<span className="ml-1 text-sm font-medium text-slate-500">kcal</span></p></div>
+              <span aria-hidden="true" className="text-3xl">⚡</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-7">
+          <div className="flex items-end justify-between gap-4">
+            <div><h3 className="font-semibold text-slate-900">Exercise history</h3><p className="mt-1 text-sm text-slate-600">Recent sets from your completed workouts.</p></div>
+            <a href="#recent-sessions" className="shrink-0 text-sm font-semibold text-indigo-700 hover:text-indigo-900">All sessions</a>
+          </div>
+          {recentExerciseHistory.length === 0 ? (
+            <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">No exercise history yet. Completed workouts will show here.</p>
+          ) : (
+            <div className="mt-4 overflow-x-auto rounded-2xl border border-slate-200">
+              <table className="w-full min-w-[600px] text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr><th className="px-4 py-3 font-semibold">Date</th><th className="px-4 py-3 font-semibold">Exercise</th><th className="px-4 py-3 font-semibold">Sets × reps</th><th className="px-4 py-3 text-right font-semibold">Top weight</th></tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {recentExerciseHistory.map((item, index) => (
+                    <tr key={`${item.date}-${item.exerciseName}-${index}`} className="hover:bg-slate-50">
+                      <td className="whitespace-nowrap px-4 py-3 text-slate-600">{new Date(item.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</td>
+                      <td className="px-4 py-3 font-medium text-slate-900">{item.exerciseName}</td>
+                      <td className="px-4 py-3 text-slate-600">{item.sets.length} × {item.sets.map((set) => set.actualReps).join(', ')}</td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right font-medium text-slate-900">{Math.max(0, ...item.sets.map((set) => set.actualWeight))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      </section>
+
       <section className="grid gap-8 lg:grid-cols-[1.3fr_0.7fr]">
         <div className="space-y-6">
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-lg">
+          <div id="workout-plans" className="scroll-mt-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-lg">
             <div className="flex items-center justify-between gap-4">
               <div>
                 <h2 className="text-xl font-semibold text-slate-900">Workout plans</h2>
@@ -310,7 +486,7 @@ const Dashboard = () => {
               </div>
             </div>
             {loading ? (
-              <p className="mt-6 text-slate-600">Loading plans…</p>
+              <p className="mt-6 text-slate-600" role="status">Loading your plans…</p>
             ) : plans.length === 0 ? (
               <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5">
                 <p className="font-medium text-slate-900">Your workout list is ready for a plan</p>
@@ -350,8 +526,21 @@ const Dashboard = () => {
             )}
           </div>
 
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-lg">
-            <h2 className="text-xl font-semibold text-slate-900">{editingPlanId ? 'Edit workout plan' : 'Create workout plan'}</h2>
+          {!showPlanForm && plans.length > 0 && (
+            <button type="button" onClick={() => { setEditingPlanId(null); setPlanForm(createEmptyPlan()); setShowPlanForm(true); }} className="w-full rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-4 text-left text-sm font-semibold text-slate-700 transition hover:border-indigo-400 hover:bg-indigo-50">
+              + Create a workout plan
+            </button>
+          )}
+
+          {(showPlanForm || plans.length === 0 || editingPlanId) && (
+          <div id="create-plan" className="scroll-mt-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-lg">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 className="text-xl font-semibold text-slate-900">{editingPlanId ? 'Edit workout plan' : 'Create a workout plan'}</h2>
+                <p className="mt-1 text-sm text-slate-600">Add a name, then list each exercise and its target sets.</p>
+              </div>
+              {plans.length > 0 && <button type="button" onClick={() => { setShowPlanForm(false); setEditingPlanId(null); setPlanForm(createEmptyPlan()); }} className="rounded-xl px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">Cancel</button>}
+            </div>
             <form className="mt-6 space-y-5" onSubmit={handleCreateOrUpdatePlan}>
               <label className="block text-sm font-medium text-slate-700">
                 Plan name
@@ -476,11 +665,13 @@ const Dashboard = () => {
               </button>
             </form>
           </div>
+          )}
         </div>
 
         <div className="space-y-6">
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-lg">
-            <h2 className="text-xl font-semibold text-slate-900">Create workout session</h2>
+          <div id="log-workout" className="scroll-mt-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-lg">
+            <h2 className="text-xl font-semibold text-slate-900">Log a workout</h2>
+            <p className="mt-1 text-sm text-slate-600">Choose a saved plan, then enter what you completed.</p>
             <form className="mt-6 space-y-5" onSubmit={handleCreateSession}>
               <label className="block text-sm font-medium text-slate-700">
                 Choose plan
@@ -490,7 +681,7 @@ const Dashboard = () => {
                   onChange={(e) => setSelectedPlanId(e.target.value)}
                 >
                   {plans.map((plan) => (
-                  <option key={plan.id} value={plan.id}>
+                    <option key={plan.id} value={plan.id}>
                       {plan.name}
                     </option>
                   ))}
@@ -518,7 +709,24 @@ const Dashboard = () => {
                 />
               </label>
 
-              {selectedPlan && (
+              <label className="block text-sm font-medium text-slate-700">
+                Calories burned (kcal)
+                <input
+                  className="mt-2 w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-slate-900 outline-none focus:border-slate-500"
+                  type="number"
+                  min={0}
+                  max={10000}
+                  step={1}
+                  placeholder={`Auto: ${estimatedSessionCalories.toLocaleString()} kcal`}
+                  value={sessionCalories}
+                  onChange={(e) => setSessionCalories(e.target.value)}
+                />
+                <p className="mt-2 text-xs font-normal text-slate-500">
+                  Leave blank to use the automatic estimate of {estimatedSessionCalories.toLocaleString()} kcal, based on the sets, reps, and weight you log{user?.bodyWeightKg ? ` and your body weight of ${user.bodyWeightKg} kg` : ''}.
+                </p>
+              </label>
+
+              {selectedPlan ? (
                 <div className="rounded-3xl border border-slate-200 bg-slate-50 p-4">
                   <h3 className="text-base font-semibold text-slate-900">Session details for {selectedPlan.name}</h3>
                   <div className="mt-4 space-y-4">
@@ -556,6 +764,8 @@ const Dashboard = () => {
                     ))}
                   </div>
                 </div>
+              ) : (
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">Create or add a workout plan first. Your exercises will appear here to log.</div>
               )}
 
               <button
@@ -569,28 +779,7 @@ const Dashboard = () => {
             </form>
           </div>
 
-          <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-lg">
-            <h2 className="text-xl font-semibold text-slate-900">Recent sessions</h2>
-            {loading ? (
-              <p className="mt-4 text-slate-600">Loading sessions…</p>
-            ) : sessions.length === 0 ? (
-              <p className="mt-4 text-slate-600">No sessions yet. Create one from an existing plan.</p>
-            ) : (
-              <div className="mt-6 space-y-4">
-                {sessions.map((session) => {
-                  const planName = plans.find((p) => p.id === session.planId)?.name || 'Unknown Plan';
-                  return (
-                    <div key={session.id} className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
-                      <h3 className="text-lg font-semibold text-slate-900">{session.performedAt.slice(0, 16).replace('T', ' ')}</h3>
-                      <p className="mt-2 text-sm text-slate-600">{session.notes || 'No notes added.'}</p>
-                      <p className="mt-3 text-sm text-slate-500">Plan: <span className="font-medium text-slate-700">{planName}</span></p>
-                      <p className="mt-1 text-sm text-slate-500">Exercises: {session.exercises.length}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <SessionHistory userId={user.id} plans={plans} refreshKey={historyRefreshKey} />
         </div>
       </section>
     </div>
