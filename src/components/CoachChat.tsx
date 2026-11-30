@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { apiClient } from '../api';
 import type { CoachChatMessage } from '../api';
 import { useAuth } from '../auth';
+import { Spinner, TypingDots } from './ui/Loading';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -189,6 +190,7 @@ const CoachChat = () => {
                           disabled={saveStatuses[idx] === 'saving' || saveStatuses[idx] === 'saved'}
                           className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
                         >
+                          {saveStatuses[idx] === 'saving' ? <Spinner size="sm" className="mr-2" /> : null}
                           {saveStatuses[idx] === 'saving' ? 'Saving plan…' : saveStatuses[idx] === 'saved' ? 'Saved to workout plans' : 'Save this workout plan'}
                         </button>
                         {saveStatuses[idx] === 'saved' && <Link to="/dashboard" className="text-sm font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-900">View workout plans</Link>}
@@ -204,7 +206,10 @@ const CoachChat = () => {
         {loading && (
           <div role="status" className="flex items-center gap-3 text-sm text-slate-600">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-xs font-bold text-white">AI</span>
-            <span className="rounded-2xl border border-slate-200 bg-white px-4 py-3">Coach is thinking…</span>
+            <span className="inline-flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3">
+              <TypingDots label="Coach is thinking" />
+              <span>Coach is thinking…</span>
+            </span>
           </div>
         )}
         <div ref={endRef} />
@@ -228,6 +233,7 @@ const CoachChat = () => {
           <div className="flex items-center justify-between gap-3 px-2 pb-1">
             <span className="text-xs text-slate-500">Enter to send · Shift + Enter for a new line</span>
             <button type="submit" disabled={loading || !message.trim()} className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
+              {loading ? <Spinner size="sm" /> : null}
               {loading ? 'Sending…' : 'Send'}
               {!loading && <span aria-hidden="true">↑</span>}
             </button>

@@ -1,7 +1,8 @@
 import type { FormEvent } from 'react';
 import { useState } from 'react';
-import axios from 'axios';
 import { useAuth } from '../auth';
+import { errorMessage } from '../utils/apiError';
+import { LoadingButton } from './ui/Loading';
 import type { UpdateUserRequest, User } from '../api';
 
 type ExperienceLevel = NonNullable<NonNullable<User['coachProfile']>['experienceLevel']>;
@@ -14,40 +15,6 @@ const toNumberOrNull = (value: string): number | null => {
   if (trimmed === '') return null;
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : null;
-};
-
-type ApiErrorBody = {
-  error?: string | { message?: string };
-  details?: unknown;
-  message?: string;
-};
-
-const describeApiError = (data: ApiErrorBody | undefined, fallback: string): string => {
-  if (!data) return fallback;
-
-  const base =
-    typeof data.error === 'string'
-      ? data.error
-      : typeof data.error?.message === 'string'
-        ? data.error.message
-        : typeof data.message === 'string'
-          ? data.message
-          : fallback;
-
-  const details = Array.isArray(data.details)
-    ? data.details
-        .map((item) => {
-          if (typeof item === 'string') return item;
-          if (item && typeof item === 'object' && 'message' in item) {
-            const path = 'instancePath' in item && typeof item.instancePath === 'string' ? item.instancePath.replace(/^\//, '') : '';
-            return `${path ? `${path}: ` : ''}${String((item as { message?: unknown }).message ?? '')}`.trim();
-          }
-          return '';
-        })
-        .filter(Boolean)
-    : [];
-
-  return details.length > 0 ? `${base} ${details.join('. ')}` : base;
 };
 
 const bmiFor = (weightKg: number | null, heightCm: number | null) => {
@@ -131,11 +98,7 @@ const ProfileForm = ({ user, updateProfile }: ProfileFormProps) => {
       populateFromUser(updated);
       setMessage('Profile updated successfully.');
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        setError(describeApiError(err.response?.data as ApiErrorBody | undefined, 'Unable to update your profile.'));
-      } else {
-        setError(err instanceof Error ? err.message : 'Unable to update your profile.');
-      }
+      setError(errorMessage(err, 'Unable to update your profile.'));
     } finally {
       setSaving(false);
     }
@@ -218,13 +181,14 @@ const ProfileForm = ({ user, updateProfile }: ProfileFormProps) => {
           )}
 
           <div className="flex flex-wrap gap-3">
-            <button
+            <LoadingButton
               type="submit"
-              disabled={saving}
-              className="rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+              loading={saving}
+              loadingText="Saving…"
+              className="rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
             >
-              {saving ? 'Saving...' : 'Save changes'}
-            </button>
+              Save changes
+            </LoadingButton>
             <button
               type="button"
               onClick={handleReset}

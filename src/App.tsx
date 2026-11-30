@@ -5,6 +5,7 @@ import Login from './components/Login';
 import Dashboard from './components/Dashboard';
 import CoachChat from './components/CoachChat';
 import Profile from './components/Profile';
+import { PanelLoader } from './components/ui/Loading';
 import './App.css';
 
 const AppHeader = () => {
@@ -51,7 +52,7 @@ const ProtectedRoute = ({ children }: { children: ReactNode }) => {
   const { user, isReady } = useAuth();
 
   if (!isReady) {
-    return <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-slate-600 shadow-lg">Checking session...</div>;
+    return <PanelLoader message="Checking your session…" />;
   }
 
   return user ? <>{children}</> : <Navigate to="/login" replace />;

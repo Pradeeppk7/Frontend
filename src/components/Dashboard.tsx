@@ -6,6 +6,9 @@ import { apiClient } from '../api';
 import type { PlanExercise, SessionExercise, WorkoutPlan, WorkoutSession } from '../api';
 import { useAuth } from '../auth';
 import SessionHistory from './SessionHistory';
+import StreakCalendar from './StreakCalendar';
+import { LoadingButton, Skeleton } from './ui/Loading';
+import { currentStreakInfo, trainedDays } from '../utils/streaks';
 
 const createEmptyPlan = () => ({
   name: '',
@@ -19,6 +22,12 @@ const createEmptyPlan = () => ({
   ],
 });
 
+/** Current local time formatted for a datetime-local input (YYYY-MM-DDTHH:mm). */
+const localDateTimeInputValue = (date = new Date()) => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
 const createSessionFromPlan = (plan: WorkoutPlan): SessionExercise[] =>
   plan.exercises.map((exercise) => ({
     exerciseName: exercise.exerciseName,
@@ -29,21 +38,6 @@ const createSessionFromPlan = (plan: WorkoutPlan): SessionExercise[] =>
     })),
   }));
 
-const dateKey = (value: string) => value.slice(0, 10);
-
-const getTrainingStreak = (sessions: WorkoutSession[]) => {
-  const days = new Set(sessions.map((session) => dateKey(session.performedAt)));
-  const cursor = new Date();
-  cursor.setUTCHours(0, 0, 0, 0);
-  const today = cursor.toISOString().slice(0, 10);
-  if (!days.has(today)) cursor.setUTCDate(cursor.getUTCDate() - 1);
-  let streak = 0;
-  while (days.has(cursor.toISOString().slice(0, 10))) {
-    streak += 1;
-    cursor.setUTCDate(cursor.getUTCDate() - 1);
-  }
-  return streak;
-};
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -60,9 +54,11 @@ const Dashboard = () => {
   const [selectedPlanId, setSelectedPlanId] = useState<string>('');
   const [sessionNote, setSessionNote] = useState('');
   const [sessionCalories, setSessionCalories] = useState('');
-  const [performedAt, setPerformedAt] = useState(() => new Date().toISOString().slice(0, 16));
+  const [performedAt, setPerformedAt] = useState(() => localDateTimeInputValue());
   const [sessionExercises, setSessionExercises] = useState<SessionExercise[]>([]);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [creatingSession, setCreatingSession] = useState(false);
 
   useEffect(() => {
     if (!user) {
@@ -128,7 +124,7 @@ const Dashboard = () => {
   const progressChange = progressPoints.length > 1
     ? progressPoints[progressPoints.length - 1].weight - progressPoints[0].weight
     : null;
-  const currentStreak = getTrainingStreak(sessions);
+  const streak = currentStreakInfo(trainedDays(sessions));
   const totalCaloriesBurned = sessions.reduce((sum, session) => sum + (session.caloriesBurned ?? 0), 0);
   const estimatedSessionCalories = estimateCaloriesBurned(sessionExercises, user?.bodyWeightKg);
 
@@ -225,8 +221,9 @@ const Dashboard = () => {
 
   const handleCreateOrUpdatePlan = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!user) return;
+    if (!user || savingPlan) return;
     setMessage('');
+    setSavingPlan(true);
 
     const payload = {
       ...planForm,
@@ -248,6 +245,8 @@ const Dashboard = () => {
     } catch (error) {
       setMessage('Unable to save the workout plan.');
       console.error(error);
+    } finally {
+      setSavingPlan(false);
     }
   };
 
@@ -297,14 +296,16 @@ const Dashboard = () => {
 
   const handleCreateSession = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!user || !selectedPlan) return;
+    if (!user || !selectedPlan || creatingSession) return;
     setMessage('');
+    setCreatingSession(true);
 
     try {
       await apiClient.createWorkoutSession({
         userId: user.id,
         planId: selectedPlan.id,
-        performedAt,
+        // datetime-local has no timezone; convert from local time to an absolute ISO timestamp.
+        performedAt: new Date(performedAt).toISOString(),
         notes: sessionNote,
         ...(sessionCalories.trim() !== '' ? { caloriesBurned: Number(sessionCalories) } : {}),
         exercises: sessionExercises,
@@ -317,6 +318,8 @@ const Dashboard = () => {
     } catch (error) {
       setMessage('Unable to create workout session.');
       console.error(error);
+    } finally {
+      setCreatingSession(false);
     }
   };
 
@@ -401,7 +404,14 @@ const Dashboard = () => {
             </div>
 
             {loading ? (
-              <p className="py-16 text-center text-sm text-slate-500" role="status">Loading your progress…</p>
+              <div role="status" aria-label="Loading your progress" className="space-y-3 py-6">
+                <div className="flex h-40 items-end gap-2" aria-hidden="true">
+                  {[40, 55, 45, 70, 60, 80, 75, 90].map((h, i) => (
+                    <span key={i} className="flex-1 animate-pulse rounded-t-lg bg-slate-200/80" style={{ height: `${h}%`, animationDelay: `${i * 80}ms` }} />
+                  ))}
+                </div>
+                <Skeleton className="h-3 w-40" />
+              </div>
             ) : chartPoints.length === 0 ? (
               <div className="py-12 text-center">
                 <p className="font-medium text-slate-800">Your progress chart will appear here</p>
@@ -433,16 +443,19 @@ const Dashboard = () => {
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
             <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-5">
-              <div><p className="text-sm text-slate-600">Workouts completed</p><p className="mt-1 text-3xl font-semibold text-slate-900">{loading ? '—' : totalSessions}</p></div>
+              <div><p className="text-sm text-slate-600">Workouts completed</p>{loading ? <Skeleton className="mt-2 h-8 w-16" /> : <p className="mt-1 text-3xl font-semibold text-slate-900">{totalSessions}</p>}</div>
               <span aria-hidden="true" className="text-3xl">🏋️</span>
             </div>
             <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-5">
-              <div><p className="text-sm text-slate-600">Current training streak</p><p className="mt-1 text-3xl font-semibold text-slate-900">{loading ? '—' : currentStreak}<span className="ml-1 text-sm font-medium text-slate-500">days</span></p></div>
+              <div><p className="text-sm text-slate-600">Current training streak</p>{loading ? <Skeleton className="mt-2 h-8 w-24" /> : <p className="mt-1 text-3xl font-semibold text-slate-900">{streak.length}<span className="ml-1 text-sm font-medium text-slate-500">days</span></p>}{!loading && streak.cooldown > 0 ? <p className="mt-1 text-xs text-slate-500">{streak.trained} workouts + {streak.cooldown} cooldown day{streak.cooldown === 1 ? '' : 's'}</p> : null}</div>
               <span aria-hidden="true" className="text-3xl">🔥</span>
             </div>
             <div className="flex items-center justify-between rounded-2xl border border-slate-200 p-5">
-              <div><p className="text-sm text-slate-600">Calories burned</p><p className="mt-1 text-3xl font-semibold text-slate-900">{loading ? '—' : totalCaloriesBurned.toLocaleString()}<span className="ml-1 text-sm font-medium text-slate-500">kcal</span></p></div>
+              <div><p className="text-sm text-slate-600">Calories burned</p>{loading ? <Skeleton className="mt-2 h-8 w-28" /> : <p className="mt-1 text-3xl font-semibold text-slate-900">{totalCaloriesBurned.toLocaleString()}<span className="ml-1 text-sm font-medium text-slate-500">kcal</span></p>}</div>
               <span aria-hidden="true" className="text-3xl">⚡</span>
+            </div>
+            <div className="sm:col-span-2 xl:col-span-1">
+              <StreakCalendar sessions={sessions} loading={loading} />
             </div>
           </div>
         </div>
@@ -486,7 +499,19 @@ const Dashboard = () => {
               </div>
             </div>
             {loading ? (
-              <p className="mt-6 text-slate-600" role="status">Loading your plans…</p>
+              <div role="status" aria-label="Loading your plans" className="mt-6 grid gap-4">
+                {[0, 1].map((i) => (
+                  <div key={i} className="rounded-3xl border border-slate-200 bg-slate-50 p-5">
+                    <Skeleton className="h-5 w-40" />
+                    <Skeleton className="mt-3 h-3 w-64" />
+                    <div className="mt-4 flex gap-2">
+                      <Skeleton className="h-6 w-24 rounded-full" />
+                      <Skeleton className="h-6 w-28 rounded-full" />
+                      <Skeleton className="h-6 w-20 rounded-full" />
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : plans.length === 0 ? (
               <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5">
                 <p className="font-medium text-slate-900">Your workout list is ready for a plan</p>
@@ -657,12 +682,14 @@ const Dashboard = () => {
                 </div>
               </div>
 
-              <button
+              <LoadingButton
                 type="submit"
-                className="w-full rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+                loading={savingPlan}
+                loadingText={editingPlanId ? 'Updating plan…' : 'Creating plan…'}
+                className="w-full rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
               >
                 {editingPlanId ? 'Update plan' : 'Create plan'}
-              </button>
+              </LoadingButton>
             </form>
           </div>
           )}
@@ -768,14 +795,16 @@ const Dashboard = () => {
                 <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-sm text-slate-600">Create or add a workout plan first. Your exercises will appear here to log.</div>
               )}
 
-              <button
+              <LoadingButton
                 type="submit"
+                loading={creatingSession}
+                loadingText="Saving session…"
                 disabled={!selectedPlan}
                 title={!selectedPlan ? 'Create a workout plan first' : undefined}
-                className="w-full rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
+                className="w-full rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
               >
                 Create session
-              </button>
+              </LoadingButton>
             </form>
           </div>
 

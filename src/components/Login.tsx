@@ -2,6 +2,8 @@ import type { FormEvent } from 'react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth';
+import { errorMessage } from '../utils/apiError';
+import { LoadingButton, PanelLoader } from './ui/Loading';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -39,7 +41,7 @@ const Login = () => {
       await login(loginEmail, loginPassword);
       navigate('/dashboard');
     } catch (err) {
-      setLoginError(err instanceof Error ? err.message : 'Login failed');
+      setLoginError(errorMessage(err, 'Login failed. Please try again.'));
     } finally {
       setLoadingLogin(false);
     }
@@ -73,7 +75,7 @@ const Login = () => {
       });
       navigate('/dashboard');
     } catch (err) {
-      setRegisterError(err instanceof Error ? err.message : 'Registration failed');
+      setRegisterError(errorMessage(err, 'Registration failed. Please try again.'));
     } finally {
       setLoadingRegister(false);
     }
@@ -81,8 +83,8 @@ const Login = () => {
 
   if (!isReady) {
     return (
-      <div className="mx-auto max-w-2xl rounded-3xl border border-slate-200 bg-white p-8 shadow-lg">
-        <div className="text-center text-lg font-medium text-slate-700">Checking session...</div>
+      <div className="mx-auto max-w-2xl">
+        <PanelLoader message="Checking your session…" />
       </div>
     );
   }
@@ -128,13 +130,9 @@ const Login = () => {
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loadingLogin}
-            className="w-full rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loadingLogin ? 'Signing in...' : 'Sign in'}
-          </button>
+          <LoadingButton type="submit" loading={loadingLogin} loadingText="Signing in…" className="w-full rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60">
+            Sign in
+          </LoadingButton>
         </form>
       </section>
 
@@ -295,13 +293,9 @@ const Login = () => {
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loadingRegister}
-            className="w-full rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {loadingRegister ? 'Creating account...' : 'Create account'}
-          </button>
+          <LoadingButton type="submit" loading={loadingRegister} loadingText="Creating account…" className="w-full rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60">
+            Create account
+          </LoadingButton>
         </form>
       </section>
     </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiClient } from '../api';
 import type { PaginatedWorkoutSessionsResponse, WorkoutPlan, WorkoutSession } from '../api';
+import { Spinner } from './ui/Loading';
 
 const PAGE_SIZE_OPTIONS = [5, 10, 20] as const;
 const DEFAULT_PAGE_SIZE = 5;
@@ -255,7 +256,8 @@ const SessionHistory = ({ userId, plans, refreshKey }: Props) => {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-xl font-semibold text-slate-900">Session history</h2>
-          <p className="mt-1 text-sm text-slate-500" aria-live="polite">
+          <p className="mt-1 inline-flex items-center gap-2 text-sm text-slate-500" aria-live="polite">
+            {state.status === 'loading' ? <Spinner size="sm" className="text-slate-400" /> : null}
             {state.status === 'ready'
               ? totalItems === 0
                 ? hasFilter
